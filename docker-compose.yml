@@ -1,0 +1,48 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: langram
+      POSTGRES_USER: langram
+      POSTGRES_PASSWORD: local_dev_only_change_me
+    volumes:
+      - langram_pg:/var/lib/postgresql/data
+      - ./server/migrations/001_init.sql:/docker-entrypoint-initdb.d/001_init.sql:ro
+      - ./server/migrations/002_virtual_id.sql:/docker-entrypoint-initdb.d/002_virtual_id.sql:ro
+      - ./server/migrations/003_chats.sql:/docker-entrypoint-initdb.d/003_chats.sql:ro
+      - ./server/migrations/004_devices_and_reads.sql:/docker-entrypoint-initdb.d/004_devices_and_reads.sql:ro
+      - ./server/migrations/005_channels.sql:/docker-entrypoint-initdb.d/005_channels.sql:ro
+      - ./server/migrations/006_message_actions.sql:/docker-entrypoint-initdb.d/006_message_actions.sql:ro
+      - ./server/migrations/007_nfts.sql:/docker-entrypoint-initdb.d/007_nfts.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U langram -d langram"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build: ./server
+    env_file:
+      - ./server/.env
+    environment:
+      DATABASE_URL: postgres://langram:local_dev_only_change_me@db:5432/langram?sslmode=disable
+      PORT: "8080"
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN}
+      BOT_INTERNAL_KEY: ${BOT_INTERNAL_KEY}
+    ports:
+      - "8080:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  bot:
+    build: ./bot
+    environment:
+      API_BASE_URL: http://api:8080
+      BOT_TOKEN: ${TELEGRAM_BOT_TOKEN}
+      BOT_INTERNAL_KEY: ${BOT_INTERNAL_KEY}
+    depends_on:
+      - api
+
+volumes:
+  langram_pg:
